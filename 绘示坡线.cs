@@ -1,11 +1,12 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static System.Net.WebRequestMethods;
 
 namespace 测绘插件
 {
@@ -14,6 +15,7 @@ namespace 测绘插件
         private const string LayerName = "DMTZ";
         private static int _defaultScaleDenom = 500;
         private static double _defaultMapSpacingMm = 2.0;
+        private static int short_line = 1; // 短示坡线长度（单位：米）
 
         [CommandMethod("SPX1")]
         public void DrawSlopeLines()
@@ -111,8 +113,11 @@ namespace 测绘插件
                         {
                             // 短示坡线：从坡顶向下延伸 1/4 距离
                             var vec = (p2 - p1) * 0.25;
+                            if (vec.Length > 1) // 确保短线不会过长
+                                vec = vec.GetNormal() * short_line;
                             var ptShort = p1 + vec;
                             AddLine(db, tr, p1, ptShort);
+                            
                         }
                         lineCount++;
                     }
@@ -157,6 +162,18 @@ namespace 测绘插件
                 var pdrSpacing = ed.GetDouble(pdoSpacing);
                 if (pdrSpacing.Status == PromptStatus.OK)
                     _defaultMapSpacingMm = pdrSpacing.Value;
+
+                // 设置短示坡线长度
+                var pioShort = new PromptIntegerOptions($"\n短示坡线长度(米) <{short_line}>: ")
+                {
+                    LowerLimit = 1,
+                    UpperLimit = 10
+                };
+                pioShort.DefaultValue = short_line;
+                var pirShort = ed.GetInteger(pioShort);
+                if (pirShort.Status == PromptStatus.OK)
+                    short_line = pirShort.Value;
+
             }
         }
 
@@ -257,7 +274,9 @@ namespace 测绘插件
                         else
                         {
                             // 短示坡线：从坡顶向下延伸 1/4 距离
-                            var vec = (ptBottom - ptTop) * 0.25;                 
+                            var vec = (ptBottom - ptTop) * 0.25;  
+                            if(vec.Length > 1) // 确保短线不会过长
+                                vec = vec.GetNormal() * short_line;
                             var ptShort = ptTop + vec;
                             AddLine(db, tr, ptTop, ptShort);
                         }

@@ -25,23 +25,60 @@ namespace 测绘插件
                 if (ppr.Status != PromptStatus.OK) return;
                 Point3d pt = ppr.Value;
 
-                //var pio = new PromptIntegerOptions("请输入小数位数 <3>: ") { DefaultValue = 3, LowerLimit = 0, UpperLimit = 6 };
-                //var pir = ed.GetInteger(pio);
-                //if (pir.Status != PromptStatus.OK) return;
-                //int decimals = pir.Value;          
                 var pso = new PromptPointOptions("请指定注记位置: ");
                 pso.UseBasePoint = true;
                 pso.BasePoint = pt;
                 var psr = ed.GetPoint(pso);
                 if (psr.Status != PromptStatus.OK) return;
                 Point3d labelPt = psr.Value;
-                int TextH = (int)Math.Ceiling(SurveyUtils.Distance(pt, labelPt) * 0.3);
-                string fmt = $"F3";
+
+                // 计算文字高度
+                double dist = SurveyUtils.Distance(pt, labelPt);
+                double TextH = Math.Max(1.0, Math.Ceiling(dist * 0.05));
+
+                string fmt = "F3";
                 string text = $"X={pt.Y.ToString(fmt)}\nY={pt.X.ToString(fmt)}\nZ={pt.Z.ToString(fmt)}";
-                ed.Command("_MLEADER",pt,labelPt, text);
-               
-         
-                
+
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    // 打开块表
+                    BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                    BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+
+                    // 创建多重引线
+                    MLeader mLeader = new MLeader();
+                    mLeader.SetDatabaseDefaults();
+
+                    // 设置文字高度
+                    mLeader.TextHeight = TextH;
+
+                    // 设置文字内容
+                    mLeader.ContentType = ContentType.MTextContent;
+                    MText mText = new MText();
+                    mText.Contents = text;
+                    mText.TextHeight = TextH;
+                    mText.Location = labelPt;
+                    mLeader.MText = mText;
+
+                    // 添加引线
+                    int leaderIndex = mLeader.AddLeader();
+                    mLeader.AddLeaderLine(leaderIndex);
+
+                    // 设置引线顶点（标注点）
+                    mLeader.AddFirstVertex(leaderIndex, pt);
+
+                    // 设置引线终点（注记位置）
+                    mLeader.AddLastVertex(leaderIndex, labelPt);
+
+                    // 设置箭头大小（可选，与文字高度成比例）
+                    mLeader.ArrowSize = TextH * 0.8;
+
+                    // 添加到模型空间
+                    btr.AppendEntity(mLeader);
+                    tr.AddNewlyCreatedDBObject(mLeader, true);
+
+                    tr.Commit();
+                }
             }
             catch (System.Exception ex)
             {

@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime;
 using Exception = Autodesk.AutoCAD.Runtime.Exception;
 
 namespace 测绘插件
@@ -19,8 +20,6 @@ namespace 测绘插件
         #region 常量定义
         private const string SectionLayer = "DMZJ";
         private const string CutLineLayer = "DMJX";
-        private static bool closeSection = true;
-        private static int ColorIndex = 1;
         #endregion
 
         #region 设置命令
@@ -30,48 +29,125 @@ namespace 测绘插件
         [CommandMethod("DMTSETTING")]
         public void Drawset()
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            Editor ed = doc.Editor;
+            /// <summary>
+            /// 断面图参数设置命令
+            /// </summary>
 
-            try
             {
-                // 获取是否闭合
-                PromptIntegerOptions pIntOpts = new PromptIntegerOptions("\n输入是否闭合 (0-否 / 1-是): ");
-                pIntOpts.LowerLimit = 0;
-                pIntOpts.UpperLimit = 1;
-                pIntOpts.DefaultValue = 0;
+                Document doc = Application.DocumentManager.MdiActiveDocument;
+                Editor ed = doc.Editor;
+                var settings = SectionSettings.Instance;
 
-                PromptIntegerResult pIntRes = ed.GetInteger(pIntOpts);
-                if (pIntRes.Status != PromptStatus.OK) return;
-                closeSection = (pIntRes.Value == 1);
+                try
+                {
+                    ed.WriteMessage("\n╔════════════════════════════════════════════════╗");
+                    ed.WriteMessage("\n║                    SETTING                     ║");
+                    ed.WriteMessage("\n╚════════════════════════════════════════════════╝\n");
 
-                ed.WriteMessage($"\n断面线闭合: {(closeSection ? "是" : "否")}");
 
-                // 设置断面图颜色
-                PromptIntegerOptions colorOpts = new PromptIntegerOptions("\n输入颜色索引 (1-255): ");
-                colorOpts.LowerLimit = 1;
-                colorOpts.UpperLimit = 255;
-                colorOpts.DefaultValue = 2;  // 默认白色/黑色
-                colorOpts.UseDefaultValue = true;
+                    // ============================================================
+                    // 1. 是否闭合断面
+                    // ============================================================
+                    PromptIntegerOptions pIntOpts = new PromptIntegerOptions("\n[1] 断面是否闭合 (0-否 / 1-是): ")
+                    {
+                        LowerLimit = 0,
+                        UpperLimit = 1,
+                        DefaultValue = settings.CloseSection ? 1 : 0
+                    };
+                    PromptIntegerResult pIntRes = ed.GetInteger(pIntOpts);
+                    if (pIntRes.Status == PromptStatus.OK)
+                        settings.CloseSection = (pIntRes.Value == 1);
+                    else if (pIntRes.Status == PromptStatus.Cancel)
+                        return;
 
-                PromptIntegerResult colorRes = ed.GetInteger(colorOpts);
-                if (colorRes.Status != PromptStatus.OK) return;
-                ColorIndex = colorRes.Value;
+                    // ============================================================
+                    // 2. 是否显示截线标注
+                    // ============================================================
+                    PromptIntegerOptions pIntOpts1 = new PromptIntegerOptions("\n[2] 显示截线标注 (0-否 / 1-是): ")
+                    {
+                        LowerLimit = 0,
+                        UpperLimit = 1,
+                        DefaultValue = settings.ShowCutLineLabel ? 1 : 0
+                    };
+                    PromptIntegerResult pIntRes1 = ed.GetInteger(pIntOpts1);
+                    if (pIntRes1.Status == PromptStatus.OK)
+                        settings.ShowCutLineLabel = (pIntRes1.Value == 1);
+                    else if (pIntRes1.Status == PromptStatus.Cancel)
+                        return;
+                    // ============================================================
+                    // 3. 是否注记高程
+                    // ============================================================
+                    PromptIntegerOptions pIntOptsHeight = new PromptIntegerOptions("\n[3] 注记高程 (0-否 / 1-是): ")
+                    {
+                        LowerLimit = 0,
+                        UpperLimit = 1,
+                        DefaultValue = settings.ShowHeight ? 1 : 0
+                    };
+                    PromptIntegerResult pIntResHeight = ed.GetInteger(pIntOptsHeight);
+                    if (pIntResHeight.Status == PromptStatus.OK)
+                        settings.ShowHeight = (pIntResHeight.Value == 1);
+                    else if (pIntResHeight.Status == PromptStatus.Cancel)
+                        return;
 
-                ed.WriteMessage($"\n断面图颜色索引: {ColorIndex}");
+                    // ============================================================
+                    // 4. 地面线颜色
+                    // ============================================================
+                    PromptIntegerOptions pIntOptsColor = new PromptIntegerOptions(
+                        "\n[4] 断面线颜色索引:\n" +
+                        "    1-红色  2-黄色  3-绿色  4-青色\n" +
+                        "    5-蓝色  6-洋红  7-白色\n" +
+                        "    选择 <1-7>: ")
+                    {
+                        LowerLimit = 1,
+                        UpperLimit = 7,
+                        DefaultValue = settings.CutLineColor
+                    };
+                    PromptIntegerResult pIntResColor = ed.GetInteger(pIntOptsColor);
+                    if (pIntResColor.Status == PromptStatus.OK)
+                        settings.CutLineColor = pIntResColor.Value;
+                    else if (pIntResColor.Status == PromptStatus.Cancel)
+                        return;
 
-                // 如果需要颜色名称提示
-                string colorName = GetColorName(ColorIndex);
-                ed.WriteMessage($" ({colorName})");
-            }
-            catch (Exception ex)
-            {
-                ed.WriteMessage($"设置时发生错误: {ex.Message}");
+                    // ============================================================
+                    // 5. 绘图方式
+                    // ============================================================
+                    PromptIntegerOptions pIntOptsDrawType = new PromptIntegerOptions(
+                    "\n[5] 选择绘图方式:\n" +
+                    "    1-按距离排序\n" +
+                    "    2-按极角排序\n" +
+                    "    选择 <1-2>: ")
+                    {
+                        LowerLimit = 1,
+                        UpperLimit = 2,
+                        DefaultValue = settings.DrawType == DrawType.Distance ? 1 : 2
+                    };
+                    PromptIntegerResult pIntResDrawType = ed.GetInteger(pIntOptsDrawType);
+                    if (pIntResDrawType.Status == PromptStatus.OK)
+                    {
+                        settings.DrawType = pIntResDrawType.Value == 1 ? DrawType.Distance : DrawType.Angle;
+                    }
+                    else if (pIntResDrawType.Status == PromptStatus.Cancel)
+                        return;
+                    // ============================================================
+                    // 保存设置
+                    // ============================================================
+                    settings.SaveSettings();
+
+                    // ============================================================
+                    // 显示当前设置
+                    // ============================================================
+                    ShowCurrentSettings(ed);
+
+                    ed.WriteMessage("\n✅ 设置已保存！");
+                }
+                catch (Exception ex)
+                {
+                    ed.WriteMessage($"\n❌ 设置时发生错误: {ex.Message}");
+                    ed.WriteMessage($"\n错误详情: {ex.StackTrace}");
+                }
             }
 
         }
-
-        
         #endregion
 
         #region 主绘制命令
@@ -96,7 +172,7 @@ namespace 测绘插件
                 if (terrainData == null) return;
 
                 // 3. 计算断面数据
-                var sectionData = CalculateSectionData(terrainData, parameters);
+                var sectionData = CalculateSectionData(terrainData, parameters, db);
                 if (sectionData == null || sectionData.Count == 0) return;
 
                 // 4. 绘制断面图
@@ -108,114 +184,6 @@ namespace 测绘插件
                 ed.WriteMessage($"\n错误详情: {ex.StackTrace}");
             }
         }
-        [CommandMethod("CCDM")]
-        public void CCDM()
-        {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            Editor ed = doc.Editor;
-            Database db = doc.Database;
-
-            try
-            {
-                // 1. 获取绘制参数
-                var parameters = GetDrawingParameters(ed, db);
-                if (parameters == null) return;
-
-                // 2. 收集地形数据
-                var terrainData = CollectTerrainData(parameters, ed, db);
-                if (terrainData == null) return;
-
-                // 3. 计算断面数据
-                var sectionData = CalculateSectionData(terrainData, parameters);
-                if (sectionData == null || sectionData.Count == 0) return;
-
-
-                //断面绘制
-                //DrawSectionGraphics(sectionData, parameters);
-                // 计算高程范围
-
-                double allMinZ = double.MaxValue, allMaxZ = double.MinValue;
-                foreach (var sec in sectionData)
-                {
-                    foreach (var pt in sec.Points)
-                    {
-                        if (pt.Elevation < allMinZ) allMinZ = pt.Elevation;
-                        if (pt.Elevation > allMaxZ) allMaxZ = pt.Elevation;
-                    }
-                }
-
-                if (allMinZ > allMaxZ) { allMinZ = 0; allMaxZ = 10; }
-                double zRange = allMaxZ - allMinZ;
-                if (zRange < 1.0) zRange = 10.0;
-                double zPad = zRange * 0.2;
-                double gridBaseZ = Math.Floor((allMinZ - zPad) / 5) * 5;
-                double gridTopZ = Math.Ceiling((allMaxZ + zPad) / 5) * 5;
-
-                // 绘图参数
-                double baseX = parameters.InsertPoint.X;
-                double baseY = parameters.InsertPoint.Y;
-                double chartWidth = parameters.CutLength;
-                double chartHeight = gridTopZ - gridBaseZ;
-                double textH = Math.Max(1.0, chartHeight * 0.03);
-                double sectionHeight = chartHeight + textH * 5;
-                double sectionGap = textH * 3;
-                int columnsPerRow = 10;
-
-                ed.WriteMessage($"\n开始绘制断面图...");
-                ed.WriteMessage($"\n总断面数: {sectionData.Count}");
-                ed.WriteMessage($"\n高程范围: {gridBaseZ:F1} - {gridTopZ:F1}");
-
-                using (Transaction tr = db.TransactionManager.StartTransaction())
-                {
-                    SurveyUtils.EnsureLayer(db, tr, SectionLayer, 2);
-                    SurveyUtils.EnsureLayer(db, tr, CutLineLayer, 1);
-
-                    int baseXStart = (int)baseX;
-                    for (int si = 0; si < sectionData.Count; si++)
-                    {
-                        int row = si / columnsPerRow;
-                        double currentBaseX = baseXStart + row * chartWidth * 1.2;
-                        var sec = sectionData[si];
-                        double secBaseY = baseY + si * (sectionHeight + sectionGap) - row * columnsPerRow * (sectionHeight + sectionGap);
-
-                        // 绘制网格
-                        DrawGrid(db, tr, currentBaseX, secBaseY, chartWidth, chartHeight, gridBaseZ, gridTopZ, parameters.HalfLength);
-
-                        // 绘制地面线
-
-                        DrawGroundLinea(db, tr, sec, currentBaseX, secBaseY, parameters.HalfLength, gridBaseZ);
-
-
-                        // 绘制标题
-                        DrawTitle(db, tr, sec, currentBaseX, secBaseY, textH);
-
-                        // 绘制中心线标记
-                        DrawCenterMark(db, tr, currentBaseX, secBaseY, chartHeight, parameters.HalfLength, textH);
-                    }
-
-                    tr.Commit();
-                }
-
-                ed.WriteMessage($"\n断面图绘制完成！");
-           
-                
-            }
-            catch (Exception ex)
-            {
-                ed.WriteMessage($"\n绘制断面图时发生错误: {ex.Message}");
-                ed.WriteMessage($"\n错误详情: {ex.StackTrace}");
-            }
-
-
-        }
-
-
-
-
-
-
-
-            
         #endregion
 
         #region 参数获取
@@ -335,18 +303,14 @@ namespace 测绘插件
         /// <summary>
         /// 计算断面数据
         /// </summary>
-        /// <summary>
-        /// 计算断面数据（同时绘制截线）
-        /// </summary>
-        private List<SectionData> CalculateSectionData(TerrainData terrainData, DrawingParameters parameters)
+        private List<SectionData> CalculateSectionData(TerrainData terrainData, DrawingParameters parameters, Database db)
         {
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            Editor ed = doc.Editor;
-            Database db = doc.Database;
-
             var allSections = new List<SectionData>();
             var stations = new List<StationInfo>();
             double halfLen = parameters.HalfLength;
+            var Settings = SectionSettings.Instance;
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
 
             // 生成测站
             int stationCount = (int)(terrainData.TotalLength / parameters.Interval);
@@ -360,10 +324,11 @@ namespace 测绘插件
                 var ptAhead = SurveyUtils.InterpolateAlong(terrainData.CenterPoints, terrainData.SegmentLengths, cAhead);
                 var ptBehind = SurveyUtils.InterpolateAlong(terrainData.CenterPoints, terrainData.SegmentLengths, cBehind);
                 var tangent = ptAhead - ptBehind;
-                if (tangent.Length < 1e-9) continue;
-                tangent = tangent / tangent.Length;
+                // 用2D长度归一化，确保垂线在XY平面为单位向量
+                double tangentLen2D = Math.Sqrt(tangent.X * tangent.X + tangent.Y * tangent.Y);
+                if (tangentLen2D < 1e-9) continue;
 
-                var perp = new Vector3d(-tangent.Y, tangent.X, 0);
+                var perp = new Vector3d(-tangent.Y / tangentLen2D, tangent.X / tangentLen2D, 0);
 
                 stations.Add(new StationInfo
                 {
@@ -372,17 +337,46 @@ namespace 测绘插件
                     Point = stationPt,
                     Perp = perp
                 });
-            }
 
-            // 计算每个断面的交点并绘制截线
-            using (Transaction tr = db.TransactionManager.StartTransaction())
+                ed.WriteMessage($"\n测站数量 {stationCount}: 计算进度{i})");
+            }
+            using (var tr = db.TransactionManager.StartTransaction())
             {
-                // 确保截线图层存在
                 SurveyUtils.EnsureLayer(db, tr, CutLineLayer, 1);
 
-                // 获取模型空间
-                BlockTable bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
-                BlockTableRecord btr = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+
+                // 为每个测站绘制截线
+                foreach (var st in stations)
+                {
+                    var leftPt = st.Point + st.Perp * halfLen;
+                    var rightPt = st.Point - st.Perp * halfLen;
+                    if (Settings.ShowCutLineLabel)
+                        DrawCutLinesWithLabels(db, tr, leftPt, rightPt, st);
+                    else
+                    {
+                        // 创建截线（三维线，保持Z坐标）
+                        var cutLine = new Line(leftPt, rightPt);
+                        cutLine.Layer = CutLineLayer;
+                        cutLine.ColorIndex = 1;  // 红色
+
+                        // 添加截线到模型空间
+                        SurveyUtils.AddEntityToModelSpace(db, tr, cutLine);
+                    }
+
+
+                }
+
+
+
+
+
+
+
+
+
+
+
+                // 计算每个断面的交点
 
                 foreach (var st in stations)
                 {
@@ -393,31 +387,6 @@ namespace 测绘插件
                     var flatLeft = new Point3d(leftPt.X, leftPt.Y, 0);
                     var flatRight = new Point3d(rightPt.X, rightPt.Y, 0);
 
-                    // 绘制截线（添加到模型空间）
-                    var cutLine = new Line(flatLeft, flatRight);
-                    cutLine.Layer = CutLineLayer;
-                    cutLine.ColorIndex = 1; // 红色
-                    cutLine.LineWeight = LineWeight.LineWeight018;
-
-                    // 添加截线到模型空间
-                    btr.AppendEntity(cutLine);
-                    tr.AddNewlyCreatedDBObject(cutLine, true);
-
-                    // 可选：在截线两端添加小圆标记
-                    //double markerRadius = halfLen * 0.01; // 标记大小
-                    //var leftMarker = new Circle(flatLeft, Vector3d.ZAxis, markerRadius);
-                    //leftMarker.Layer = CutLineLayer;
-                    //leftMarker.ColorIndex = 2; // 黄色
-                    //btr.AppendEntity(leftMarker);
-                    //tr.AddNewlyCreatedDBObject(leftMarker, true);
-
-                    //var rightMarker = new Circle(flatRight, Vector3d.ZAxis, markerRadius);
-                    //rightMarker.Layer = CutLineLayer;
-                    //rightMarker.ColorIndex = 2; // 黄色
-                    //btr.AppendEntity(rightMarker);
-                    //tr.AddNewlyCreatedDBObject(rightMarker, true);
-
-                    // 计算交点
                     using (var sectionLine = new Line(flatLeft, flatRight))
                     {
                         foreach (ObjectId tid in terrainData.TerrainIds)
@@ -435,7 +404,38 @@ namespace 测绘插件
 
                                     foreach (Point3d xyPt in intPts)
                                     {
-                                        var realPt = terrain.GetClosestPointTo(xyPt, false);
+                                        // 通过平面曲线参数获取3D高程，避免GetClosestPointTo的Z偏差
+                                        Point3d realPt;
+                                        if (terrain is Line line3D)
+                                        {
+                                            double dx = line3D.EndPoint.X - line3D.StartPoint.X;
+                                            double dy = line3D.EndPoint.Y - line3D.StartPoint.Y;
+                                            double len2DSq = dx * dx + dy * dy;
+                                            if (len2DSq < 1e-12)
+                                                realPt = line3D.StartPoint;
+                                            else
+                                            {
+                                                double t = ((xyPt.X - line3D.StartPoint.X) * dx
+                                                           + (xyPt.Y - line3D.StartPoint.Y) * dy) / len2DSq;
+                                                t = Math.Max(0, Math.Min(1, t));
+                                                realPt = new Point3d(xyPt.X, xyPt.Y,
+                                                    line3D.StartPoint.Z + t * (line3D.EndPoint.Z - line3D.StartPoint.Z));
+                                            }
+                                        }
+                                        else
+                                        {
+                                            try
+                                            {
+                                                var flatPt = flatTerrain.GetClosestPointTo(xyPt, false);
+                                                double flatParam = flatTerrain.GetParameterAtPoint(flatPt);
+                                                realPt = terrain.GetPointAtParameter(flatParam);
+                                            }
+                                            catch
+                                            {
+                                                realPt = terrain.GetClosestPointTo(xyPt, false);
+                                            }
+                                        }
+
                                         var vec = xyPt - new Point3d(st.Point.X, st.Point.Y, 0);
                                         double offset = vec.DotProduct(st.Perp);
                                         sectionPts.Add(new SectionPoint
@@ -443,8 +443,6 @@ namespace 测绘插件
                                             Offset = offset,
                                             Elevation = realPt.Z
                                         });
-
-                                      
                                     }
                                 }
                             }
@@ -452,30 +450,31 @@ namespace 测绘插件
                         }
                     }
 
+
                     // 按偏移量排序
-                    sectionPts.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+                    //sectionPts.Sort((a, b) => a.Offset.CompareTo(b.Offset));
 
                     // 去除重复点
-                    var uniquePoints = new List<SectionPoint>();
-                    for (int i = 0; i < sectionPts.Count; i++)
-                    {
-                        
-                            uniquePoints.Add(sectionPts[i]);
-                        
-                    }
+                    //var uniquePoints = new List<SectionPoint>();
+                    //for (int i = 0; i < sectionPts.Count; i++)
+                    //{
+                    //    if (i == 0 || Math.Abs(sectionPts[i].Offset - sectionPts[i - 1].Offset) > 0.001)
+                    //    {
+                    //        uniquePoints.Add(sectionPts[i]);
+                    //    }
+                    //}
 
                     allSections.Add(new SectionData
                     {
                         Index = st.Index,
                         Chainage = st.Chainage,
-                        Points = uniquePoints
+                        Points = sectionPts
                     });
                 }
-
                 tr.Commit();
+
             }
 
-            ed.WriteMessage($"\n已绘制 {stations.Count} 条截线");
             return allSections;
         }
         #endregion
@@ -530,18 +529,21 @@ namespace 测绘插件
                 int baseXStart = (int)baseX;
                 for (int si = 0; si < sections.Count; si++)
                 {
+
                     int row = si / columnsPerRow;
-                    double currentBaseX = baseXStart + row * chartWidth * 1.2;
+                    int col = si % columnsPerRow;
+                    double currentBaseX = baseX + col * chartWidth * 1.2;
+                    double secBaseY = baseY - row * (sectionHeight + sectionGap);
+                    //int row = si / columnsPerRow;
+                    //double currentBaseX = baseXStart + row * chartWidth * 1.2;
                     var sec = sections[si];
-                    double secBaseY = baseY + si * (sectionHeight + sectionGap) - row * columnsPerRow * (sectionHeight + sectionGap);
+                    //double secBaseY = baseY + si * (sectionHeight + sectionGap) - row * columnsPerRow * (sectionHeight + sectionGap);
 
                     // 绘制网格
                     DrawGrid(db, tr, currentBaseX, secBaseY, chartWidth, chartHeight, gridBaseZ, gridTopZ, parameters.HalfLength);
 
                     // 绘制地面线
-                 
                     DrawGroundLine(db, tr, sec, currentBaseX, secBaseY, parameters.HalfLength, gridBaseZ);
-                   
 
                     // 绘制标题
                     DrawTitle(db, tr, sec, currentBaseX, secBaseY, textH);
@@ -594,58 +596,63 @@ namespace 测绘插件
                                   double baseX, double baseY, double halfLen, double gridBaseZ)
         {
             var points = section.Points;
+            var Settings = SectionSettings.Instance;
             if (points.Count < 2) return;
 
             // 按偏移量排序
-            var sortedPoints = points.OrderBy(p => p.Offset).ToList();
+            //var sortedPoints = points.OrderBy(p => p.Offset).ToList();
+            switch (Settings.DrawType)
+            {
+                case DrawType.Distance:
+                    // 按偏移量排序
+                    points.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+                    break;
+                case DrawType.Angle:
+                    double centerZ = points.Average(p => p.Elevation);
+
+                    // 2. 执行极角排序
+                    points.Sort((a, b) =>
+                    {
+                        // 3. 计算点a的极角
+                        double angleA = Math.Atan2(a.Elevation - centerZ, a.Offset);
+                        // 4. 计算点b的极角
+                        double angleB = Math.Atan2(b.Elevation - centerZ, b.Offset);
+                        // 5. 按角度排序
+                        return angleA.CompareTo(angleB);
+                    });
+                    break;
+            }
+
 
             // 创建多段线
             var pl = new Polyline();
-            for (int i = 0; i < sortedPoints.Count; i++)
-            {
-                double x = baseX + sortedPoints[i].Offset + halfLen;
-                double y = baseY + (sortedPoints[i].Elevation - gridBaseZ);
-                pl.AddVertexAt(i, new Point2d(x, y), 0, 0, 0);
-            }
-
-            pl.Closed = closeSection;
-            pl.Layer = SectionLayer;
-            pl.ColorIndex = ColorIndex;
-            SurveyUtils.AddEntityToModelSpace(db, tr, pl);
-        }
-
-        private void DrawGroundLinea(Database db, Transaction tr, SectionData section,
-                                  double baseX, double baseY, double halfLen, double gridBaseZ)
-
-        {
-            var points = section.Points;
-            if (points.Count < 2) return;
-            List<Point2d> ptList = new List<Point2d>();
             for (int i = 0; i < points.Count; i++)
             {
                 double x = baseX + points[i].Offset + halfLen;
                 double y = baseY + (points[i].Elevation - gridBaseZ);
-                ptList.Add(new Point2d(x, y));
-            }
-            var sortedPoints = SortByAngle(ptList);
-            var pl = new Polyline();
-            for (int i = 0; i < sortedPoints.Count; i++)
-            {
-                
-                pl.AddVertexAt(i, sortedPoints[i], 0, 0, 0);
+                pl.AddVertexAt(i, new Point2d(x, y), 0, 0, 0);
+                if (Settings.ShowHeight)
+                {
+                    // 添加高程文字
+                    var txt = new DBText
+                    {
+                        Position = new Point3d(x, y - 0.5, 0),
+                        Height = 0.3,
+                        TextString = points[i].Elevation.ToString("F3"),
+                        Layer = SectionLayer,
+                        ColorIndex = 6,
+                        HorizontalMode = TextHorizontalMode.TextLeft,
+                        VerticalMode = TextVerticalMode.TextBase
+                    };
+                    SurveyUtils.AddEntityToModelSpace(db, tr, txt);
+                }
             }
 
-            pl.Closed = closeSection;
+            pl.Closed = Settings.CloseSection;
             pl.Layer = SectionLayer;
-            pl.ColorIndex =  ColorIndex;
+            pl.ColorIndex = Settings.CutLineColor;
             SurveyUtils.AddEntityToModelSpace(db, tr, pl);
-
         }
-
-
-
-
-
 
         /// <summary>
         /// 绘制标题
@@ -678,68 +685,7 @@ namespace 测绘插件
         }
         #endregion
 
-
         #region 辅助方法
-        // 颜色名称辅助方法
-        private string GetColorName(int colorIndex)
-        {
-            switch (colorIndex)
-            {
-                case 1: return "红色";
-                case 2: return "黄色";
-                case 3: return "绿色";
-                case 4: return "青色";
-                case 5: return "蓝色";
-                case 6: return "品红";
-                case 7: return "白色/黑色";
-                case 8: return "深灰色";
-                case 9: return "浅灰色";
-                default: return "自定义颜色";
-            }
-        }
-        /// <summary>
-        /// 按极角排序（围绕质心）
-        /// </summary>
-        private List<Point2d> SortByAngle(List<Point2d> points)
-        {
-            if (points.Count < 3)
-                return points;
-
-            // 计算质心
-            var centroid = CalculateCentroid(points);
-
-            // 按极角排序
-            return points.OrderBy(p =>
-            {
-                double angle = Math.Atan2(p.Y - centroid.Y, p.X - centroid.X);
-                return angle;
-            }).ToList();
-        }
-        /// <summary>
-        /// 计算质心
-        /// </summary>
-        private Point2d CalculateCentroid(List<Point2d> points)
-        {
-            if (points.Count == 0)
-                return new Point2d(0, 0);
-
-            double cx = points.Average(p => p.X);
-            double cy = points.Average(p => p.Y);
-            return new Point2d(cx, cy);
-        }
-
-
-
-
-
-
-
-
-
-
-
-
-
         /// <summary>
         /// 判断曲线是否在范围内或与范围相交
         /// </summary>
@@ -896,6 +842,7 @@ namespace 测绘插件
 
                 // 填充数据
                 double cumulativeVolume = 0;
+                polylines.Reverse(); // 反转列表，使得序号从1开始对应最后一个多段线
                 for (int i = 0; i < polylines.Count; i++)
                 {
                     int rowIndex = i + 2;
@@ -938,6 +885,108 @@ namespace 测绘插件
                 tr.Commit();
             }
         }
+
+
+        /// <summary>
+        /// 绘制截线（带标注信息）
+        /// </summary>
+        private void DrawCutLinesWithLabels(Database db, Transaction tr, Point3d leftPt, Point3d rightPt, StationInfo st)
+        {
+            // 确保截线图层存在
+            //SurveyUtils.EnsureLayer(db, tr, CutLineLayer, 1);
+
+            // 创建标注图层
+            //SurveyUtils.EnsureLayer(db, tr, "截线标注", 3);
+
+
+            // 计算截线两端点
+            //var leftPt = st.Point + st.Perp * halfLen;
+            //var rightPt = st.Point - st.Perp * halfLen;
+
+            // 1. 绘制截线
+            var cutLine = new Line(leftPt, rightPt);
+            cutLine.Layer = CutLineLayer;
+            cutLine.ColorIndex = 1;
+            SurveyUtils.AddEntityToModelSpace(db, tr, cutLine);
+
+            // 2. 在截线两端添加小圆点标记
+            DrawCircleMarker(db, tr, leftPt, 0.5, CutLineLayer, 2);
+            DrawCircleMarker(db, tr, rightPt, 0.5, CutLineLayer, 2);
+
+            // 3. 添加截线编号（在截线中点上方）
+
+
+            var label = new DBText
+            {
+                Position = new Point3d(rightPt.X - 0.3, rightPt.Y - 0.3, leftPt.Z),
+                Height = 0.3,
+                TextString = $"{st.Index}",
+                Layer = "DMJX",
+                ColorIndex = 3,
+                HorizontalMode = TextHorizontalMode.TextLeft,
+                VerticalMode = TextVerticalMode.TextBase
+
+            };
+            SurveyUtils.AddEntityToModelSpace(db, tr, label);
+
+            // 4. 添加里程标注（在截线端点处）
+            var chainageLabel = new DBText
+            {
+                Position = new Point3d(leftPt.X + 0.3, leftPt.Y + 0.3, leftPt.Z),
+                Height = 0.3,
+                TextString = $"K{st.Chainage:F2}",
+                Layer = "DMJX",
+                ColorIndex = 3,
+                HorizontalMode = TextHorizontalMode.TextLeft,
+                VerticalMode = TextVerticalMode.TextBase
+            };
+            SurveyUtils.AddEntityToModelSpace(db, tr, chainageLabel);
+
+        }
+
+        /// <summary>
+        /// 绘制圆点标记
+        /// </summary>
+        private void DrawCircleMarker(Database db, Transaction tr, Point3d center, double radius, string layer, short color)
+        {
+            // 创建圆
+            var circle = new Circle(center, Vector3d.ZAxis, radius);
+            circle.Layer = layer;
+            circle.ColorIndex = color;
+            SurveyUtils.AddEntityToModelSpace(db, tr, circle);
+
+            // 填充圆（可选）
+            // var hatch = new Hatch();
+            // hatch.SetDatabaseDefaults();
+            // hatch.Layer = layer;
+            // hatch.ColorIndex = color;
+            // hatch.AppendLoop(HatchLoopTypes.Default, new ObjectId[] { circle.ObjectId });
+            // hatch.EvaluateHatch(true);
+            // SurveyUtils.AddEntityToModelSpace(db, tr, hatch);
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         #endregion
 
         #region 内部类
@@ -995,6 +1044,309 @@ namespace 测绘插件
             public double Chainage { get; set; }
             public List<SectionPoint> Points { get; set; } = new List<SectionPoint>();
         }
+        /// <summary>
+        /// 断面绘制参数
+        /// </summary>
+        public class SettingInfo
+        {
+            public bool CloseSection { get; set; }
+            public bool ShowGrid { get; set; }
+            public bool ShowHeight { get; set; }
+            public int ColorIndex { get; set; }
+            public int DrawType { get; set; }
+
+            public SettingInfo(bool CloseSection, bool ShowGrid, bool ShowHeight, int ColorIndex, int DrawType)
+            {
+                this.CloseSection = CloseSection;
+                this.ShowGrid = ShowGrid;
+                this.ShowHeight = ShowHeight;
+                this.ColorIndex = ColorIndex;
+                this.DrawType = DrawType;
+            }
+        }
+
+        /// <summary>
+        /// 绘图方式枚举
+        /// </summary>
+        public enum DrawType
+        {
+            Distance = 1,  // 按距离排序
+            Angle = 2      // 按极角排序
+        }
+
+        /// <summary>
+        /// 断面图设置类（扩展）
+        /// </summary>
+        /// <summary>
+        /// 断面图设置类（单例模式）
+        /// </summary>
+        public class SectionSettings
+        {
+            #region 私有字段
+            private static SectionSettings _instance;
+            private static readonly object _lock = new object();
+            #endregion
+
+            #region 属性      
+
+            /// <summary>
+            /// 是否闭合断面
+            /// </summary>
+            public bool CloseSection { get; set; } = true;
+
+            /// <summary>
+            /// 是否显示截线标注
+            /// </summary>
+            public bool ShowCutLineLabel { get; set; } = true;
+
+            /// <summary>
+            /// 是否注记高程
+            /// </summary>
+            public bool ShowHeight { get; set; } = true;
+
+            /// <summary>
+            /// 颜色索引 (1-红色, 2-黄色, 3-绿色, 4-青色, 5-蓝色, 6-洋红, 7-白色)
+            /// </summary>
+            public int CutLineColor { get; set; } = 1;
+
+            /// <summary>
+            /// 绘图方式 (按距离/按极角)
+            /// </summary>
+            public DrawType DrawType { get; set; } = DrawType.Distance;
+
+
+
+
+            #endregion
+
+            #region 单例模式
+            /// <summary>
+            /// 获取设置实例（单例）
+            /// </summary>
+            public static SectionSettings Instance
+            {
+                get
+                {
+                    if (_instance == null)
+                    {
+                        lock (_lock)
+                        {
+                            if (_instance == null)
+                            {
+                                _instance = new SectionSettings();
+                                _instance.LoadSettings();
+                            }
+                        }
+                    }
+                    return _instance;
+                }
+            }
+
+            /// <summary>
+            /// 私有构造函数
+            /// </summary>
+            private SectionSettings()
+            {
+            }
+            #endregion
+
+            #region 保存和加载
+            /// <summary>
+            /// 保存设置到注册表
+            /// </summary>
+            public void SaveSettings()
+            {
+                try
+                {
+                    using (var regKey = Registry.CurrentUser.CreateSubKey(
+                        @"Software\SurveyPlugin\SectionSettings"))
+                    {
+                        if (regKey != null)
+                        {
+                            ;
+                            regKey.SetValue("CloseSection", CloseSection ? 1 : 0);
+                            regKey.SetValue("ShowCutLineLabel", ShowCutLineLabel ? 1 : 0);
+                            regKey.SetValue("ShowHeight", ShowHeight ? 1 : 0);
+                            regKey.SetValue("CutLineColor", CutLineColor);
+                            regKey.SetValue("DrawType", (int)DrawType);
+
+                        }
+                    }
+                }
+                catch
+                {
+                    // 忽略注册表保存错误
+                }
+            }
+
+            /// <summary>
+            /// 从注册表加载设置
+            /// </summary>
+            public void LoadSettings()
+            {
+                try
+                {
+                    using (var regKey = Registry.CurrentUser.OpenSubKey(
+                        @"Software\SurveyPlugin\SectionSettings"))
+                    {
+                        if (regKey != null)
+                        {
+
+                            CloseSection = Convert.ToInt32(regKey.GetValue("CloseSection", 1)) == 1;
+                            ShowCutLineLabel = Convert.ToInt32(regKey.GetValue("ShowCutLineLabel", 1)) == 1;
+                            ShowHeight = Convert.ToInt32(regKey.GetValue("ShowHeight", 1)) == 1;
+                            CutLineColor = Convert.ToInt32(regKey.GetValue("CutLineColor", 1));
+                            DrawType = (DrawType)Convert.ToInt32(regKey.GetValue("DrawType", 1));
+
+                        }
+                    }
+                }
+                catch
+                {
+                    // 忽略注册表加载错误，使用默认值
+                }
+            }
+
+            /// <summary>
+            /// 重置为默认设置
+            /// </summary>
+            public void ResetToDefault()
+            {
+
+                CloseSection = true;
+                ShowCutLineLabel = true;
+                ShowHeight = true;
+                CutLineColor = 1;
+                DrawType = DrawType.Distance;
+                SaveSettings();
+            }
+            #endregion
+
+            #region 辅助方法
+            /// <summary>
+            /// 获取绘制模式描述
+            /// </summary>
+
+            /// <summary>
+            /// 获取绘图方式描述
+            /// </summary>
+            public string GetDrawTypeDescription()
+            {
+                switch (DrawType)
+                {
+                    case DrawType.Distance:
+                        return "按距离排序";
+                    case DrawType.Angle:
+                        return "按极角排序";
+                    default:
+                        return "未知";
+                }
+            }
+
+            /// <summary>
+            /// 获取颜色名称
+            /// </summary>
+            public string GetColorName()
+            {
+                switch (CutLineColor)
+                {
+                    case 1: return "红色";
+                    case 2: return "黄色";
+                    case 3: return "绿色";
+                    case 4: return "青色";
+                    case 5: return "蓝色";
+                    case 6: return "洋红";
+                    case 7: return "白色";
+                    default: return "未知";
+                }
+            }
+
+            /// <summary>
+            /// 获取所有设置的字符串表示
+            /// </summary>
+            public override string ToString()
+            {
+                return $"CloseSection: {(CloseSection ? "是" : "否")}\n" +
+                       $"ShowCutLineLabel: {(ShowCutLineLabel ? "是" : "否")}\n" +
+                       $"ShowHeight: {(ShowHeight ? "是" : "否")}\n" +
+                       $"CutLineColor: {GetColorName()}\n" +
+                       $"DrawType: {GetDrawTypeDescription()}";
+
+            }
+            #endregion
+        }
+
+        #region 显示设置
+        /// <summary>
+        /// 显示当前所有设置
+        /// </summary>
+        private void ShowCurrentSettings(Editor ed)
+        {
+            var settings = SectionSettings.Instance;
+
+            ed.WriteMessage("\n\n╔═══════════════════════════════════════════════════════╗");
+            ed.WriteMessage("\n║                      SETTING                          ║");
+            ed.WriteMessage("\n╠═══════════════════════════════════════════════════════╣");
+
+
+            ed.WriteMessage($"\n║ 1. 断面闭合:           {(settings.CloseSection ? "是" : "否"),20}");
+            ed.WriteMessage($"\n║ 2. 截线标注:           {(settings.ShowCutLineLabel ? "显示" : "隐藏"),20}");
+            ed.WriteMessage($"\n║ 3. 注记高程:           {(settings.ShowHeight ? "注记" : "不注记"),20}");
+            ed.WriteMessage($"\n║ 4. 断面颜色:           {settings.GetColorName(),20}");
+            ed.WriteMessage($"\n║ 5. 绘图方式:           {settings.GetDrawTypeDescription(),20}");
+
+
+
+
+            ed.WriteMessage("\n╚═══════════════════════════════════════════════════════╝\n");
+        }
+
+        /// <summary>
+        /// 显示设置命令（快捷查看）
+        /// </summary>
+        [CommandMethod("DMTSHOW")]
+        public void ShowSettings()
+        {
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+            ShowCurrentSettings(ed);
+        }
+        #endregion
+
+        #region 重置设置
+        /// <summary>
+        /// 重置设置为默认值
+        /// </summary>
+        [CommandMethod("DMTRESET")]
+        public void ResetSettings()
+        {
+            Document doc = Application.DocumentManager.MdiActiveDocument;
+            Editor ed = doc.Editor;
+
+            var settings = SectionSettings.Instance;
+
+            // 确认重置
+            var pKeyOpts = new PromptKeywordOptions("\n确认重置所有设置为默认值? (Yes/No): ");
+            pKeyOpts.Keywords.Add("Yes", "确认重置");
+            pKeyOpts.Keywords.Add("No", "取消重置");
+            pKeyOpts.Keywords.Default = "No";
+            pKeyOpts.AllowNone = false;
+
+            PromptResult pKeyRes = ed.GetKeywords(pKeyOpts);
+            if (pKeyRes.Status != PromptStatus.OK || pKeyRes.StringResult != "Yes")
+            {
+                ed.WriteMessage("\n已取消重置。");
+                return;
+            }
+
+            // 重置
+            settings.ResetToDefault();
+            ed.WriteMessage("\n✅ 已重置为默认设置！");
+            ShowCurrentSettings(ed);
+        }
+        #endregion
+
+
 
         /// <summary>
         /// 多段线信息

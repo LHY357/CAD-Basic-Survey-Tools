@@ -83,7 +83,8 @@
   <ItemGroup>
     <Compile Include="autoload.cs" />
     <Compile Include="Class1.cs" />
-    <Compile Include="toolbar.cs" />
+    <Compile Include="CreateTable.cs" />
+    <Compile Include="ToolBar.cs" />
     <Compile Include="测绘线.cs" />
     <Compile Include="绘制断面图.cs" />
     <Compile Include="基础命令.cs" />
@@ -109,6 +110,9 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources\15.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\a.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

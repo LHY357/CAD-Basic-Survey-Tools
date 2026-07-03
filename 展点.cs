@@ -34,7 +34,7 @@ namespace 测绘插件
                     if (dlg.ShowDialog() != DialogResult.OK) return;
                     string filePath = dlg.FileName;
 
-                    var pdo = new PromptDoubleOptions("请输入注记字高 <0.25>: ") { DefaultValue = 0.25 };
+                    var pdo = new PromptDoubleOptions("请输入注记字高 <0.5>: ") { DefaultValue = 0.5 };
                     var pdr = ed.GetDouble(pdo);
                     if (pdr.Status != PromptStatus.OK) return;
                     double textHeight = pdr.Value;
@@ -212,7 +212,7 @@ namespace 测绘插件
                     if (dlg.ShowDialog() != DialogResult.OK) return;
                     string filePath = dlg.FileName;
 
-                    var pdo = new PromptDoubleOptions("请输入注记字高 <0.25>: ") { DefaultValue = 0.25 };
+                    var pdo = new PromptDoubleOptions("请输入注记字高 <0.5>: ") { DefaultValue = 0.5 };
                     var pdr = ed.GetDouble(pdo);
                     if (pdr.Status != PromptStatus.OK) return;
                     double textHeight = pdr.Value;

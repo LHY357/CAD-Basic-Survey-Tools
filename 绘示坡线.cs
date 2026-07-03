@@ -214,18 +214,20 @@ namespace 测绘插件
                     ed.WriteMessage("\n坡顶线和坡底线不能是同一条线。\n");
                     return;
                 }
+               
 
                 using (Transaction tr = db.TransactionManager.StartTransaction())
                 {
-                    var curveTop = tr.GetObject(perTop.ObjectId, OpenMode.ForRead) as Curve;
-                    var curveBottom = tr.GetObject(perBottom.ObjectId, OpenMode.ForRead) as Curve;
+                    var curveTop = tr.GetObject(perTop.ObjectId, OpenMode.ForWrite) as Curve;
+                    var curveBottom = tr.GetObject(perBottom.ObjectId, OpenMode.ForWrite) as Curve;
 
                     if (curveTop == null || curveBottom == null)
                     {
                         ed.WriteMessage("\n所选对象无效。\n");
                         return;
                     }
-
+                    curveBottom.ColorIndex = 5; // 设置坡底线为红色
+                    curveTop.ColorIndex = 5;
                     // 提取顶点
                     var ptsTop = SurveyUtils.ExtractVertices(curveTop, tr);
                     var ptsBottom = SurveyUtils.ExtractVertices(curveBottom, tr);

@@ -215,6 +215,14 @@ namespace 测绘插件
                     "测绘插件.Resources.3.png");
                 panelSource2.Items.Add(btn11);
 
+                RibbonButton btn12 = CreateButton(
+                    "快速创建表格",
+                    "创建表格",
+                    "QTABLE",
+                    RibbonItemSize.Large,
+                    "测绘插件.Resources.a.png");
+                panelSource2.Items.Add(btn12);
+
 
 
 

@@ -22,9 +22,13 @@ AutoCAD 2023 测绘插件，C# .NET Framework 4.8 类库项目，编译为 DLL �
 | SPX2 | 绘示坡线.cs | 按比例尺绘制示坡线（长短交替） |
 | SPXSETTING | 绘示坡线.cs | 设置示坡线绘图参数 |
 | DMT | 绘制断面图.cs | 横断面图：沿中心线按间距做垂直截面，与地形线求交绘制断面 |
-| CCDM | 绘制断面图.cs | 横断面图：沿中心线按间距做垂直截面，与采场线求交绘制断面 |
+| DMTSETTING | 绘制断面图.cs | 绘制断面图参数设置 |
 | VOLCLC | 绘制断面图.cs | 统计断面 |
 | Cooradj | 坐标改正.cs | 四参数坐标改正（支持圆/块/点/文字） |
+| QTABLE | CreateTable.cs | 快速表格 |
+| ADDTEXT | CreateTable.cs | 表格中添加文字 |
+| 创建工具条 | toolbar.cs | 创建工具条 |
+| 创建选项卡 | toolbar.cs | 创建选项卡 |
 
 
 ## 代码架构
